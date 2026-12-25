@@ -30,8 +30,12 @@ const home_dir = path.join(fixture, 'home');
 mkdirSync(home_dir);
 // Isolate registry/config lookup as well as the database and git identity.
 process.env.HOME = home_dir;
-delete process.env.BEADS_DB;
-delete process.env.BEADS_DIR;
+// Inherited settings could point bd at a real database or Dolt server.
+for (const name of Object.keys(process.env)) {
+  if (name.startsWith('BEADS_')) {
+    delete process.env[name];
+  }
+}
 const workspace = path.join(fixture, 'project');
 const other_workspace = path.join(fixture, 'other');
 const old_cwd = process.cwd();
