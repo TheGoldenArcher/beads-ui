@@ -47,6 +47,7 @@ const db_watcher = watchDb(config.root_dir, () => {
 
 const { scheduleListRefresh } = attachWsServer(server, {
   path: '/ws',
+  host: config.host,
   heartbeat_ms: 30000,
   // Coalesce DB change bursts into one refresh run
   refresh_debounce_ms: 75,

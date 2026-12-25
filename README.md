@@ -35,6 +35,10 @@ bdui start --open
 
 See `bdui --help` for options.
 
+Tested with Beads **1.3.1**, including `story`, `spike` and `milestone` issue
+types. See [Beads compatibility](docs/beads-compatibility.md) for the supported
+workflows, limitations and disposable real-CLI integration tests.
+
 ## Screenshots
 
 **Issues**
@@ -58,6 +62,11 @@ See `bdui --help` for options.
 - `PORT`: overrides the listen port (default `3000`).
 
 These can also be set via CLI options: `bdui start --host 0.0.0.0 --port 8080`
+
+Open the page by IP address, as `localhost`, or by the exact name given to
+`--host` (or `HOST`). Live connections from any other name are refused,
+including the public name of a reverse proxy. The page itself still loads, but
+shows "Connection lost" and no issues.
 
 ## Platform notes
 

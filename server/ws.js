@@ -12,10 +12,12 @@ import {
   makeError,
   makeOk
 } from '../app/protocol.js';
+import { ISSUE_TYPES } from '../app/utils/issue-type.js';
 import { getGitUserName, runBd, runBdJson } from './bd.js';
 import { resolveWorkspaceDatabase } from './db.js';
 import { fetchListForSubscription } from './list-adapters.js';
 import { debug } from './logging.js';
+import { isAllowedOrigin } from './origin.js';
 import { getAvailableWorkspaces } from './registry-watcher.js';
 import { keyOf, registry } from './subscriptions.js';
 import { validateSubscribeListPayload } from './validators.js';
@@ -541,7 +543,7 @@ function applyClosedIssuesFilter(spec, items) {
  * Attach a WebSocket server to an existing HTTP server.
  *
  * @param {Server} http_server
- * @param {{ path?: string, heartbeat_ms?: number, refresh_debounce_ms?: number, root_dir?: string, watcher?: { rebind: (opts?: { root_dir?: string }) => void, path: string } }} [options]
+ * @param {{ path?: string, host?: string, heartbeat_ms?: number, refresh_debounce_ms?: number, root_dir?: string, watcher?: { rebind: (opts?: { root_dir?: string }) => void, path: string } }} [options]
  * @returns {{ wss: WebSocketServer, broadcast: (type: MessageType, payload?: unknown) => void, scheduleListRefresh: () => void, setWorkspace: (root_dir: string) => { changed: boolean, workspace: { root_dir: string, db_path: string } } }}
  */
 export function attachWsServer(http_server, options = {}) {
@@ -567,7 +569,17 @@ export function attachWsServer(http_server, options = {}) {
     }
   }
 
-  const wss = new WebSocketServer({ server: http_server, path: ws_path });
+  const wss = new WebSocketServer({
+    server: http_server,
+    path: ws_path,
+    verifyClient: ({ req }, done) => {
+      const allowed = isAllowedOrigin(req, options.host);
+      if (!allowed) {
+        log('refused connection from origin %s', req.headers.origin);
+      }
+      done(allowed, 403);
+    }
+  });
   CURRENT_WSS = wss;
 
   // Heartbeat: track if client answered the last ping
@@ -1003,14 +1015,7 @@ export async function handleMessage(ws, data) {
   if (req.type === 'update-type') {
     log('update-type');
     const { id, type } = /** @type {any} */ (req.payload);
-    const allowed = new Set([
-      'bug',
-      'feature',
-      'task',
-      'epic',
-      'chore',
-      'decision'
-    ]);
+    const allowed = new Set(ISSUE_TYPES);
     if (
       typeof id !== 'string' ||
       id.length === 0 ||
@@ -1022,7 +1027,7 @@ export async function handleMessage(ws, data) {
           makeError(
             req,
             'bad_request',
-            "payload requires { id: string, type: 'bug'|'feature'|'task'|'epic'|'chore'|'decision' }"
+            `payload requires { id: string, type: ${ISSUE_TYPES.join('|')} }`
           )
         )
       );
@@ -1137,13 +1142,21 @@ export async function handleMessage(ws, data) {
     }
     const args = ['create', title];
     if (
-      typeof type === 'string' &&
-      (type === 'bug' ||
-        type === 'feature' ||
-        type === 'task' ||
-        type === 'epic' ||
-        type === 'chore')
+      type !== undefined &&
+      (typeof type !== 'string' || !ISSUE_TYPES.includes(type))
     ) {
+      ws.send(
+        JSON.stringify(
+          makeError(
+            req,
+            'bad_request',
+            `Unsupported issue type; expected ${ISSUE_TYPES.join('|')}`
+          )
+        )
+      );
+      return;
+    }
+    if (typeof type === 'string') {
       args.push('-t', type);
     }
     if (typeof priority === 'number' && priority >= 0 && priority <= 4) {
